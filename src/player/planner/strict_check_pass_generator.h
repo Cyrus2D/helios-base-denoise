@@ -171,7 +171,8 @@ private:
                                    const rcsc::AngleDeg & ball_move_angle,
                                    const rcsc::Vector2D & receive_point,
                                    const int max_cycle,
-                                   const rcsc::AbstractPlayerObject ** opponent );
+                                   const rcsc::AbstractPlayerObject ** opponent,
+                                   bool corrected = true );
     int predictOpponentReachStep( const rcsc::WorldModel & wm,
                                   const Opponent & opponent,
                                   const rcsc::Vector2D & first_ball_pos,

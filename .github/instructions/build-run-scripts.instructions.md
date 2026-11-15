@@ -103,3 +103,38 @@ helios-base builds with either CMake or autotools against an installed librcsc, 
 - [coach-trainer](coach-trainer.instructions.md) — coach and trainer binaries and the trainer name mismatch
 - [formations-config](formations-config.instructions.md) — the `--config_dir` sets used by the scripts
 - [../copilot-instructions.md](../copilot-instructions.md) — repository map
+
+## Exp4 F4 launch options
+
+`start.sh` accepts `--exp4-state off|shadow|apply` and
+`--exp4-model-dir DIR`. Independent `--exp4-player-state` and
+`--exp4-ball-state` accept `inherit|off|shadow|apply`, defaulting to
+the overall mode. Enabled components require Step26 apply with corrected
+routing and quantized reference observations. Arguments and paths are
+forwarded quoted to players only. Weights remain in the base/workspace,
+not in librcsc.
+
+Default raw-range guards:
+`--exp4-player-velocity-min-dist 10`,
+`--exp4-ball-position-min-dist 5`,
+`--exp4-ball-velocity-min-dist 5`.
+Values must be finite and nonnegative. Learned future ball state is always
+logged only; no launch option reinstates the F3 inertia override.
+Without Exp4 options the treatment is off. To keep Step26 while testing only
+ball state, add `--exp4-player-state off` to an Exp4 apply launch.
+
+## Denoise inspection build and launch
+
+start-debug.sh resolves its own directory, enables focus denoise inspection
+and debug-server logging (DCL) alongside the existing debug/offline flags.
+start.sh remains off by default. Forward --denoise-debug off|focus|overview,
+--denoise-debug-target nearest|ball|teammate:N|opponent:N,
+--denoise-debug-observer 0..11 and --denoise-debug-velocity-scale (0,10].
+Position apply plus inspection requires corrected routing.
+
+The tested separate runtime is build-debug/bin linked to
+/home/nader/local-denoise-debug. Keep an ongoing scored batch on build/bin.
+DCL/debug/offline logs go under --log-dir (create the directory first).
+The debug listener defaults to game port +32; set host/port explicitly for
+a different viewer. See server Exp4 reports/08-debug-overlay.md for launch,
+colors, replay and numeric/parser checks.

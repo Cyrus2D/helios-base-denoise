@@ -756,13 +756,13 @@ Body_Dribble2008::doKickTurnsDashes( PlayerAgent * agent,
                 control_area = ServerParam::i().catchableArea();
             }
 
-            const Vector2D & opos = ( o->seenPosCount() <= o->posCount()
+            const Vector2D & opos = o->decisionPos( o->seenPosCount() <= o->posCount()
                                       ? o->seenPos()
                                       : o->pos() );
             const int vel_count = std::min( o->seenVelCount(), o->velCount() );
-            const Vector2D & ovel = ( o->seenVelCount() <= o->velCount()
+            const Vector2D & ovel = ( o->decisionVel( o->seenVelCount() <= o->velCount()
                                       ? o->seenVel()
-                                      : o->vel() );
+                                      : o->vel() ) );
 
             Vector2D opp_pos = ( o->velCount() <= 1
                                  ? inertia_n_step_point( opos, ovel, dribble_step,

@@ -99,3 +99,14 @@ applyTo: "src/player/**"
 - [coach-trainer](coach-trainer.instructions.md) — coach and trainer agents
 - [build-run-scripts](build-run-scripts.instructions.md) — build systems, start scripts, eval/ and ssil/
 - [../copilot-instructions.md](../copilot-instructions.md) — repository map
+
+## Read-only denoise inspector
+
+denoise/debug_overlay.* renders optional diagnostic geometry at the end of
+SamplePlayer::handleActionEnd, after decision logging and before librcsc
+debug serialization/restoration. It reads a timestamped pre-override WM
+snapshot, actual decision state, model records and optionally same-cycle
+reference fullstate. It cannot change estimates, model inputs or actions.
+The inspector replaces planner shapes/banner, preserving ordinary behavior
+log output. Gray=stock, cyan=used, purple=unused model candidate, green=truth.
+Detailed arrows use a labeled display scale, not learned forecasts.

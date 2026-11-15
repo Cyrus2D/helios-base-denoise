@@ -30,6 +30,7 @@
 #include "action_generator.h"
 #include "field_evaluator.h"
 #include "communication.h"
+#include "denoise/debug_overlay.h"
 
 #include <rcsc/player/player_agent.h>
 #include <vector>
@@ -39,6 +40,7 @@ class SamplePlayer
 private:
 
     Communication::Ptr M_communication;
+    denoise::DebugOverlay M_denoise_debug;
 
     FieldEvaluator::ConstPtr M_field_evaluator;
     ActionGenerator::ConstPtr M_action_generator;

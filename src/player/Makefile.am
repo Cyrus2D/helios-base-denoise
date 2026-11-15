@@ -112,6 +112,12 @@ sample_player_SOURCES = \
 	sample_communication.cpp \
 	sample_field_evaluator.cpp \
 	sample_freeform_message_parser.cpp \
+	denoise/debug_overlay.h \
+	denoise/debug_overlay.cpp \
+	denoise/state_model.h \
+	denoise/player_position_model.h \
+	denoise/state_model.cpp \
+	denoise/player_position_model.cpp \
 	sample_player.cpp \
 	strategy.cpp \
 	main_player.cpp

@@ -55,6 +55,20 @@ fullstateopt=""
 denoise_log_dir=""
 denoise_game_id=""
 denoise_opt=""
+player_position_mode=off
+player_position_model=""
+player_position_routing=legacy
+denoise_debug=off
+denoise_debug_target=nearest
+denoise_debug_observer=0
+denoise_debug_velocity_scale=3
+exp4_state=off
+exp4_dir=""
+exp4_player_state=inherit
+exp4_ball_state=inherit
+exp4_player_velocity_min_dist=10
+exp4_ball_position_min_dist=5
+exp4_ball_velocity_min_dist=5
 
 usage()
 {
@@ -73,6 +87,10 @@ usage()
    echo "  --offline-logging            writes offline client log (default: off)"
    echo "  --offline-client-mode        starts as an offline client (default: off)"
    echo "  --debug                      writes debug log (default: off)"
+   echo "  --denoise-debug MODE         off, focus, overview; replaces planner geometry"
+   echo "  --denoise-debug-target VALUE nearest, ball, teammate:N, opponent:N"
+   echo "  --denoise-debug-observer N   observer unum; 0 means all"
+   echo "  --denoise-debug-velocity-scale N  arrow scale in cycles (default 3)"
    echo "  --debug_DEBUG_CATEGORY       writes DEBUG_CATEGORY to debug log"
    echo "  --debug-start-time TIME      the start time for recording debug log (default: -1)"
    echo "  --debug-end-time TIME        the end time for recording debug log (default: 99999999)"
@@ -87,6 +105,16 @@ usage()
    echo "  --denoise-log-dir DIRECTORY  enables the denoise dataset logger and sets the output root"
    echo "                               (use together with --fullstate reference to log the ground truth)"
    echo "  --denoise-game-id ID         game id directory name (default: timestamp, shared by all players)"
+   echo "  --player-position-denoise MODE  Step 26: off, shadow, or apply"
+   echo "  --player-position-model FILE   Step 26 exported weights"
+   echo "  --exp4-state MODE             off, shadow, or apply"
+   echo "  --exp4-model-dir DIR          directory containing player, ball and forecast weights"
+   echo "  --exp4-player-state MODE      inherit, off, shadow, or apply"
+   echo "  --exp4-ball-state MODE        inherit, off, shadow, or apply; forecasts are log-only"
+   echo "  --exp4-player-velocity-min-dist METERS  stock velocity below this range (default 10)"
+   echo "  --exp4-ball-position-min-dist METERS    stock position below this range (default 5)"
+   echo "  --exp4-ball-velocity-min-dist METERS    stock velocity below this range (default 5)"
+   echo "  --player-position-routing MODE legacy or corrected (apply only)"
    echo "  --no-denoise-landmarks       does not write the landmarks table"
    echo "  --no-denoise-raw             does not write the raw message stream table") 1>&2
 }
@@ -283,6 +311,49 @@ do
       esac
       ;;
 
+    --denoise-debug|--denoise-debug-target|--denoise-debug-observer|--denoise-debug-velocity-scale)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "$1 requires a value" >&2
+        exit 1
+      fi
+      case "$1" in
+        --denoise-debug) denoise_debug=$2 ;;
+        --denoise-debug-target) denoise_debug_target=$2 ;;
+        --denoise-debug-observer) denoise_debug_observer=$2 ;;
+        --denoise-debug-velocity-scale) denoise_debug_velocity_scale=$2 ;;
+      esac
+      shift 1
+      ;;
+    --player-position-denoise|--player-position-model|--player-position-routing)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "$1 requires a value" >&2
+        exit 1
+      fi
+      if [ "$1" = --player-position-denoise ]; then
+        player_position_mode=$2
+      elif [ "$1" = --player-position-routing ]; then
+        player_position_routing=$2
+      else
+        player_position_model=$2
+      fi
+      shift 1
+      ;;
+    --exp4-state|--exp4-model-dir|--exp4-player-state|--exp4-ball-state|--exp4-player-velocity-min-dist|--exp4-ball-position-min-dist|--exp4-ball-velocity-min-dist)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "$1 requires a value" >&2
+        exit 1
+      fi
+      case "$1" in
+        --exp4-state) exp4_state=$2 ;;
+        --exp4-model-dir) exp4_dir=$2 ;;
+        --exp4-player-state) exp4_player_state=$2 ;;
+        --exp4-ball-state) exp4_ball_state=$2 ;;
+        --exp4-player-velocity-min-dist) exp4_player_velocity_min_dist=$2 ;;
+        --exp4-ball-position-min-dist) exp4_ball_position_min_dist=$2 ;;
+        --exp4-ball-velocity-min-dist) exp4_ball_velocity_min_dist=$2 ;;
+      esac
+      shift 1
+      ;;
     --denoise-log-dir)
       if [ $# -lt 2 ]; then
         usage
@@ -354,11 +425,101 @@ opt="${opt} --debug_server_port ${debug_server_port}"
 opt="${opt} ${offline_logging}"
 opt="${opt} ${debug_opt}"
 
+case "$player_position_mode" in
+  off) ;;
+  shadow|apply)
+    if [ ! -r "$player_position_model" ]; then
+      echo "Step 26 requires a readable --player-position-model file" >&2
+      exit 1
+    fi
+    ;;
+  *) echo "Invalid --player-position-denoise mode: $player_position_mode" >&2; exit 1 ;;
+esac
+
+case "$player_position_routing" in
+  legacy) ;;
+  corrected)
+    if [ "$player_position_mode" != apply ]; then
+      echo "Corrected player-position routing requires apply mode" >&2
+      exit 1
+    fi
+    ;;
+  *) echo "Invalid --player-position-routing mode: $player_position_routing" >&2; exit 1 ;;
+esac
+
+case "$exp4_state" in
+  off|shadow|apply) ;;
+  *) echo "Invalid --exp4-state: $exp4_state" >&2; exit 1 ;;
+esac
+[ "$exp4_player_state" != inherit ] || exp4_player_state=$exp4_state
+[ "$exp4_ball_state" != inherit ] || exp4_ball_state=$exp4_state
+for mode in "$exp4_player_state" "$exp4_ball_state"; do
+  case "$mode" in
+    off|shadow|apply) ;;
+    *) echo "Invalid Exp4 component mode: $mode" >&2; exit 1 ;;
+  esac
+done
+for distance in "$exp4_player_velocity_min_dist" "$exp4_ball_position_min_dist" "$exp4_ball_velocity_min_dist"; do
+  if ! awk -v n="$distance" 'BEGIN { exit !(n ~ /^[0-9]+([.][0-9]+)?$/ && n >= 0) }'; then
+    echo "Exp4 minimum distances must be non-negative finite numbers" >&2
+    exit 1
+  fi
+done
+if [ "$exp4_player_state" != off ] || [ "$exp4_ball_state" != off ]; then
+  if [ "$player_position_mode" != apply ] || [ "$player_position_routing" != corrected ] || [ -z "$exp4_dir" ]; then
+    echo "Exp4 requires Step 26 apply, corrected routing and --exp4-model-dir" >&2
+    exit 1
+  fi
+  for weights in player ball forecast; do
+    if [ ! -r "$exp4_dir/$weights.weights" ]; then
+      echo "Missing Exp4 weights: $exp4_dir/$weights.weights" >&2
+      exit 1
+    fi
+  done
+fi
+
+case "$denoise_debug" in
+  off|focus|overview) ;;
+  *) echo "Invalid --denoise-debug mode" >&2; exit 1 ;;
+esac
+if [ "$denoise_debug" != off ] && [ "$player_position_mode" = apply ] && [ "$player_position_routing" != corrected ]; then
+  echo "Denoise debug with position apply requires --player-position-routing corrected" >&2
+  exit 1
+fi
+case "$denoise_debug_target" in
+  nearest|ball) ;;
+  teammate:[1-9]|teammate:10|teammate:11|opponent:[1-9]|opponent:10|opponent:11) ;;
+  *) echo "Invalid --denoise-debug-target" >&2; exit 1 ;;
+esac
+case "$denoise_debug_observer" in
+  [0-9]|10|11) ;;
+  *) echo "Invalid --denoise-debug-observer" >&2; exit 1 ;;
+esac
+if ! awk -v n="$denoise_debug_velocity_scale" 'BEGIN { exit !(n ~ /^[0-9]+([.][0-9]+)?$/ && n > 0 && n <= 10) }'; then
+  echo "Invalid --denoise-debug-velocity-scale (must be >0 and <=10)" >&2
+  exit 1
+fi
+
 ping -c 1 $host
 
 # denoise arguments are passed separately and quoted (paths/ids may contain spaces)
 launch_player()
 {
+  if [ "$denoise_debug" != off ]; then
+    set -- "$@" --denoise-debug "$denoise_debug" --denoise-debug-target "$denoise_debug_target" \
+      --denoise-debug-observer "$denoise_debug_observer" --denoise-debug-velocity-scale "$denoise_debug_velocity_scale"
+  fi
+  if [ "$exp4_player_state" != off ] || [ "$exp4_ball_state" != off ]; then
+    set -- "$@" --exp4-state "$exp4_state" --exp4-model-dir "$exp4_dir" \
+      --exp4-player-state "$exp4_player_state" --exp4-ball-state "$exp4_ball_state" \
+      --exp4-player-velocity-min-dist "$exp4_player_velocity_min_dist" \
+      --exp4-ball-position-min-dist "$exp4_ball_position_min_dist" \
+      --exp4-ball-velocity-min-dist "$exp4_ball_velocity_min_dist"
+  fi
+  if [ "$player_position_mode" != off ]; then
+    set -- "$@" --player-position-denoise "$player_position_mode" --player-position-model "$player_position_model" \
+      --player-position-routing "$player_position_routing"
+  fi
   if [ X"${denoise_log_dir}" != X'' ]; then
     $player ${opt} "$@" --denoise_log_dir "${denoise_log_dir}" --denoise_game_id "${denoise_game_id}" ${denoise_opt} &
   else

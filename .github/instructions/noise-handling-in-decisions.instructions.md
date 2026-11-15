@@ -11,6 +11,16 @@ Helios has no observation-noise model: it takes librcsc's fused `pos()/vel()` as
 - `fullstate` appears only in the start scripts (`src/start.sh.in:258-277`, `--use_fullstate`), not in C++.
 - **Open the full file when:** adding denoising, changing a margin or `posCount` threshold, or hooking filtered pos/vel into planning.
 
+## Optional neural estimates (F4)
+
+Step26 corrected routing and Exp4 state are optional. In F4, guarded current
+ball state and player velocity/body are visible throughout planning and
+command construction, then librcsc restores the sensor state. Ordinary
+ball inertia remains physical current-state/decay; future-action forecasts
+are logged only. Stock safety margins below remain unchanged. Raw observations
+and candidate predictions must be distinguished from the actually applied
+fields; see librcsc's dataset instruction.
+
 ## 1. Movement-noise margins (`playerRand` / `ballRand` / `kickRand`)
 All use `ServerParam::i()`; pattern `kickableArea − |ball_vel|·ballRand − |my_vel|·playerRand − 0.15`.
 | File:line | Use |

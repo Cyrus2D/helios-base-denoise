@@ -296,12 +296,12 @@ FieldAnalyzer::predict_player_reach_cycle( const AbstractPlayerObject * player,
 {
     const PlayerType * ptype = player->playerTypePtr();
 
-    const Vector2D & first_player_pos = ( player->seenPosCount() <= player->posCount()
+    const Vector2D & first_player_pos = player->decisionPos( player->seenPosCount() <= player->posCount()
                                           ? player->seenPos()
                                           : player->pos() );
-    const Vector2D & first_player_vel = ( player->seenVelCount() <= player->velCount()
+    const Vector2D & first_player_vel = ( player->decisionVel( player->seenVelCount() <= player->velCount()
                                           ? player->seenVel()
-                                          : player->vel() );
+                                          : player->vel() ) );
     const double first_player_speed = first_player_vel.r() * std::pow( ptype->playerDecay(), wait_cycle );
 
     int final_reach_cycle = -1;

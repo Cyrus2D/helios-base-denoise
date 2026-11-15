@@ -103,8 +103,8 @@ debug_paint_failed_pass( const int count,
 StrictCheckPassGenerator::Receiver::Receiver( const AbstractPlayerObject * p,
                                               const Vector2D & first_ball_pos )
     : player_( p ),
-      pos_( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ),
-      vel_( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ),
+      pos_( p->decisionPos( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ) ),
+      vel_( p->decisionVel( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ) ),
       inertia_pos_( p->playerTypePtr()->inertiaFinalPoint( pos_, vel_ ) ),
       speed_( vel_.r() ),
       penalty_distance_( FieldAnalyzer::estimate_virtual_dash_distance( p ) ),
@@ -120,8 +120,8 @@ StrictCheckPassGenerator::Receiver::Receiver( const AbstractPlayerObject * p,
  */
 StrictCheckPassGenerator::Opponent::Opponent( const AbstractPlayerObject * p )
     : player_( p ),
-      pos_( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ),
-      vel_( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ),
+      pos_( p->decisionPos( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ) ),
+      vel_( p->decisionVel( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ) ),
       speed_( vel_.r() ),
       bonus_distance_( FieldAnalyzer::estimate_virtual_dash_distance( p ) )
 {
@@ -1257,42 +1257,34 @@ StrictCheckPassGenerator::createPassCommon( const WorldModel & wm,
                                                 step + ( kick_count - 1 ) + 5,
                                                 &opponent );
 
-        bool failed = false;
-        if ( M_pass_type == 'T' )
-        {
-            if ( o_step <= step )
+        const auto fails_reach_check = [&]( int reach, const AbstractPlayerObject * first ) {
+            if ( M_pass_type != 'T' ) return reach <= step + ( kick_count - 1 );
+            if ( reach == step && receive_point.x > 30.0 && step >= 15
+                 && ( ! first || ! first->goalie() ) )
             {
-#ifdef DEBUG_THROUGH_PASS
-                 dlog.addText( Logger::PASS,
-                               "%d: ThroughPass failed???",
-                               M_total_count );
-#endif
-                 failed = true;
+                const AngleDeg receive_move_angle = ( receive_point - receiver.pos_ ).th();
+                if ( ( receiver.player_->body() - receive_move_angle ).abs() < 15.0 ) return false;
             }
+            return reach <= step;
+        };
+        const bool failed = fails_reach_check( o_step, opponent );
 
-            if ( receive_point.x > 30.0
-                 && step >= 15
-                 && ( ! opponent
-                      || ! opponent->goalie() )
-                 && o_step >= step ) // Magic Number
-            {
-                AngleDeg receive_move_angle = ( receive_point - receiver.pos_ ).th();
-                if ( ( receiver.player_->body() - receive_move_angle ).abs() < 15.0 )
-                {
-#ifdef DEBUG_THROUGH_PASS
-                    dlog.addText( Logger::PASS,
-                                  "%d: ********** ThroughPass reset failed flag",
-                                  M_total_count );
-#endif
-                    failed = false;
-                }
-            }
-        }
-        else
+        if ( dlog.isEnabled( Logger::PASS )
+             && std::any_of( M_opponents.begin(), M_opponents.end(),
+                             []( const Opponent & o ) { return o.player_->hasDecisionPositionCorrection(); } ) )
         {
-            if ( o_step <= step + ( kick_count - 1 ) )
+            const AbstractPlayerObject * stock_opponent = nullptr;
+            const int stock_step = predictOpponentsReachStep(
+                wm, M_first_point, first_ball_speed, ball_move_angle, receive_point,
+                step + ( kick_count - 1 ) + 5, &stock_opponent, false );
+            const bool stock_failed = fails_reach_check( stock_step, stock_opponent );
+            if ( stock_failed != failed || stock_step != o_step || stock_opponent != opponent )
             {
-                failed = true;
+                dlog.addText( Logger::PASS,
+                              "EXP3 pass type=%c receiver=%d stock=%d corrected=%d stock_opp=%d corrected_opp=%d stock_reject=%d corrected_reject=%d",
+                              M_pass_type, receiver.player_->unum(), stock_step, o_step,
+                              stock_opponent ? stock_opponent->unum() : 0, opponent ? opponent->unum() : 0,
+                              stock_failed, failed );
             }
         }
 
@@ -1544,7 +1536,8 @@ StrictCheckPassGenerator::predictOpponentsReachStep( const WorldModel & wm,
                                                      const AngleDeg & ball_move_angle,
                                                      const Vector2D & receive_point,
                                                      const int max_cycle,
-                                                     const AbstractPlayerObject ** opponent )
+                                                     const AbstractPlayerObject ** opponent,
+                                                     const bool corrected )
 {
     const Vector2D first_ball_vel = Vector2D::polar2vector( first_ball_speed, ball_move_angle );
 
@@ -1556,8 +1549,14 @@ StrictCheckPassGenerator::predictOpponentsReachStep( const WorldModel & wm,
           o != M_opponents.end();
           ++o )
     {
+        Opponent input = *o;
+        if ( ! corrected && input.player_->hasDecisionPositionCorrection() )
+        {
+            const auto * p = input.player_;
+            input.pos_ = p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos();
+        }
         int step = predictOpponentReachStep( wm,
-                                             *o,
+                                             input,
                                              first_ball_pos,
                                              first_ball_vel,
                                              ball_move_angle,

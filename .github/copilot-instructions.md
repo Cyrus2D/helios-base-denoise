@@ -19,6 +19,25 @@ Reference client that connects to rcssserver (`../rcssserver-denoise`) through l
 - CMake: finds librcsc via `LIBRCSC_INSTALL_DIR` (default probes `$HOME/.local`, `$HOME/local`).
 - Run with `src/start.sh` (host/port/team options; `--denoise-log-dir DIR --fullstate reference` enables the librcsc dataset logger). No tests, no CI.
 
+- Exp3 Step 26 loads exported weights in the Helios player. Pass
+  `--player-position-denoise shadow|apply --player-position-model FILE`
+  to `start.sh`. Default mode is `off`. Use quantized 360° Exp3 settings
+  and reference fullstate when logging. The client owns weight loading
+  and librcsc owns target history, gating and position application.
+  In apply mode, `--player-position-routing corrected` also feeds fresh
+  corrections to reach and safety checks. Default routing is `legacy`.
+- Exp4's combined state model uses `--exp4-state shadow|apply` and
+  `--exp4-model-dir DIR` with Step 26 apply and corrected routing.
+  The directory contains `player.weights`, `ball.weights` and
+  `forecast.weights`. F4 restores observation history after decisions,
+  keeps forecasts log-only and uses stock ball state below 5 m raw range
+  and stock player velocity below 10 m. Optional
+  `--exp4-player-state off|shadow|apply` and
+  `--exp4-ball-state off|shadow|apply` override the overall mode.
+  Three `--exp4-*-min-dist` options expose the guards. Metadata records
+  effective modes and `exp4_integration=f4-isolated-observations`.
+  See the server's `experiments/exp4/reports/04-live-f4-fix.md`.
+
 ## Conventions
 Add roles in `Strategy` constructor map (not `autoReg`). Keep CMake and `Makefile.am` source lists in sync.
 

@@ -30,6 +30,10 @@
 
 #include "sample_player.h"
 
+#include <cmath>
+#include "denoise/player_position_model.h"
+#include "denoise/state_model.h"
+
 #include "strategy.h"
 #include "field_analyzer.h"
 
@@ -168,6 +172,27 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     result &= Strategy::instance().init( cmd_parser );
 
     rcsc::ParamMap my_params( "Additional options" );
+    std::string player_position_mode = "off";
+    std::string player_position_weights;
+    std::string player_position_routing = "legacy";
+    std::string exp4_state = "off", exp4_dir;
+    std::string exp4_player_state = "inherit", exp4_ball_state = "inherit";
+    rcsc::StateDenoiseOptions exp4_options;
+    my_params.add()
+        ( "denoise-debug", "", &M_denoise_debug.mode, "off, focus, or overview (dedicated overlay geometry)" )
+        ( "denoise-debug-target", "", &M_denoise_debug.target, "nearest, ball, teammate:N, or opponent:N" )
+        ( "denoise-debug-observer", "", &M_denoise_debug.observer, "observer unum, 0 for all observers" )
+        ( "denoise-debug-velocity-scale", "", &M_denoise_debug.velocity_scale, "arrow length in cycles, >0 and <=10" )
+        ( "player-position-denoise", "", &player_position_mode, "off, shadow, or apply" )
+        ( "player-position-model", "", &player_position_weights, "Step 26 weights path" )
+        ( "player-position-routing", "", &player_position_routing, "legacy or corrected decision positions" )
+        ( "exp4-state", "", &exp4_state, "off, shadow, or apply" )
+        ( "exp4-model-dir", "", &exp4_dir, "directory containing the three Exp4 weights" )
+        ( "exp4-player-state", "", &exp4_player_state, "inherit, off, shadow, or apply" )
+        ( "exp4-ball-state", "", &exp4_ball_state, "inherit, off, shadow, or apply; forecasts are log-only" )
+        ( "exp4-player-velocity-min-dist", "", &exp4_options.player_velocity_min_dist, "preserve stock player velocity below this raw range (default 10m)" )
+        ( "exp4-ball-position-min-dist", "", &exp4_options.ball_position_min_dist, "preserve stock ball position below this raw range (default 5m)" )
+        ( "exp4-ball-velocity-min-dist", "", &exp4_options.ball_velocity_min_dist, "preserve stock ball velocity below this raw range (default 5m)" );
 #if 0
     std::string param_file_path = "params";
     param_map.add()
@@ -193,6 +218,98 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     {
         return false;
     }
+
+    if ( player_position_routing != "legacy"
+         && ( player_position_routing != "corrected" || player_position_mode != "apply" ) )
+    {
+        std::cerr << "Corrected player-position routing requires apply mode." << std::endl;
+        return false;
+    }
+
+    if ( player_position_mode != "off" )
+    {
+        if ( ( player_position_mode != "shadow" && player_position_mode != "apply" )
+             || config().gaussianSee() || config().useFullstate() )
+        {
+            std::cerr << "Player position denoising requires shadow/apply mode, quantized see and a non-override world model." << std::endl;
+            return false;
+        }
+        try
+        {
+            const auto model = std::make_shared<denoise::PlayerPositionModel>( player_position_weights );
+            setPlayerPositionModel( [model]( const rcsc::PlayerPositionInput & input ) { return (*model)( input ); },
+                                    player_position_mode == "apply", player_position_routing == "corrected" );
+        }
+        catch ( const std::exception & error )
+        {
+            std::cerr << error.what() << std::endl;
+            return false;
+        }
+    }
+
+    const auto valid_state_mode = []( const std::string & mode ) {
+        return mode == "off" || mode == "shadow" || mode == "apply";
+    };
+    if ( ! valid_state_mode( exp4_state ) )
+    {
+        std::cerr << "Invalid --exp4-state." << std::endl;
+        return false;
+    }
+    if ( exp4_player_state == "inherit" ) exp4_player_state = exp4_state;
+    if ( exp4_ball_state == "inherit" ) exp4_ball_state = exp4_state;
+    if ( ! valid_state_mode( exp4_player_state ) || ! valid_state_mode( exp4_ball_state )
+         || ! std::isfinite( exp4_options.player_velocity_min_dist ) || exp4_options.player_velocity_min_dist < 0
+         || ! std::isfinite( exp4_options.ball_position_min_dist ) || exp4_options.ball_position_min_dist < 0
+         || ! std::isfinite( exp4_options.ball_velocity_min_dist ) || exp4_options.ball_velocity_min_dist < 0 )
+    {
+        std::cerr << "Invalid Exp4 component mode or range threshold." << std::endl;
+        return false;
+    }
+    exp4_options.player_enabled = exp4_player_state != "off";
+    exp4_options.ball_enabled = exp4_ball_state != "off";
+    exp4_options.apply_player = exp4_player_state == "apply";
+    exp4_options.apply_ball = exp4_ball_state == "apply";
+    if ( exp4_options.player_enabled || exp4_options.ball_enabled )
+    {
+        if ( player_position_mode != "apply" || player_position_routing != "corrected"
+             || exp4_dir.empty() || config().gaussianSee() || config().useFullstate() )
+        {
+            std::cerr << "Exp4 requires quantized see, Step 26 apply, corrected routing and a model directory." << std::endl;
+            return false;
+        }
+        try
+        {
+            using Model = denoise::StateModel;
+            const auto player = std::make_shared<Model>( exp4_dir + "/player.weights", Model::Player );
+            const auto ball = std::make_shared<Model>( exp4_dir + "/ball.weights", Model::Ball );
+            const auto forecast = std::make_shared<Model>( exp4_dir + "/forecast.weights", Model::Forecast );
+            setStateModel( [player, ball, forecast]( const rcsc::StateModelInput & in ) {
+                if ( ! in.ball ) return (*player)( in );
+                const auto now = (*ball)( in );
+                auto result = (*forecast)( in );
+                result[0] = now[0]; result[1] = now[1];
+                return result;
+            }, exp4_options );
+        }
+        catch ( const std::exception & error )
+        {
+            std::cerr << error.what() << std::endl;
+            return false;
+        }
+    }
+
+    if ( ! M_denoise_debug.valid() )
+    {
+        std::cerr << "Invalid denoise debug options." << std::endl;
+        return false;
+    }
+    if ( M_denoise_debug.mode != "off" && player_position_mode == "apply"
+         && player_position_routing != "corrected" )
+    {
+        std::cerr << "Denoise debug requires corrected routing when player position is applied, to retain the stock baseline." << std::endl;
+        return false;
+    }
+    setDenoiseDebugEnabled( M_denoise_debug.mode != "off" );
 
     if ( ! Strategy::instance().read( config().configDir() ) )
     {
@@ -446,6 +563,7 @@ SamplePlayer::handleActionEnd()
                       diff_vel.r(),
                       diff_vel.th().degree() );
     }
+    M_denoise_debug.draw( *this );
 }
 
 /*-------------------------------------------------------------------*/

@@ -103,3 +103,60 @@ helios-base builds with either CMake or autotools against an installed librcsc, 
 - [coach-trainer](coach-trainer.instructions.md) — coach and trainer binaries and the trainer name mismatch
 - [formations-config](formations-config.instructions.md) — the `--config_dir` sets used by the scripts
 - [../copilot-instructions.md](../copilot-instructions.md) — repository map
+
+## Exp5 view policy and logging
+
+start.sh accepts --view-policy adaptive|narrow|normal|wide, default adaptive,
+forwards it quoted to players only, and rejects invalid/missing values before
+launch. SamplePlayer records the chosen policy in run_options metadata.
+The native logger/--fullstate reference options remain the dataset interface;
+no Exp3/Exp4 weights or model flags are part of this baseline.
+The current normal build/bin was rebuilt from denoise against /home/nader/local.
+Server Exp5's README contains the 100-game preset and analysis command.
+
+## Exp5 live player-gap model
+
+`start.sh` now accepts `--player-gap off|shadow|apply` (default off),
+`--player-gap-model-dir DIR`, `--player-gap-pos-count preserve|zero|half` (default
+preserve). Half uses max(1, floor(raw posCount/2)) only on accepted overlays;
+tracked/seen counts remain unchanged. `--player-gap-features` (optional, bulky parity diagnostics).
+These are quoted player-only arguments. Invalid modes/count policies or a
+missing bundle manifest fail before launch. No new args means baseline/off.
+Fullstate override is rejected with an active model; use reference for labels.
+The direct sample_player boolean option takes an explicit true/false value.
+
+CMake and autotools compile src/player/models/{model_runtime,player_gap_estimator}.
+Eigen3 >=3.3 is required (`sudo apt install libeigen3-dev`); no runtime PyTorch,
+Python, CUDA or extra worker thread is used. Configure CMake normally against
+the newly installed sibling librcsc. Autotools uses EIGEN3_CFLAGS on the player
+target. Weights/selector are exported by server experiments/exp5/exp5-s1/code/
+export_player_gap_live.py to logs/exp5-s1/live-model and are not committed.
+
+Live commands, model scope and reproducible checks:
+../rcssserver-denoise/experiments/exp5/exp5-s1/reports/live-integration.md
+(resolve from the sibling workspace). The short smoke runner is QA only;
+the user's normal parallel match runner should call start.sh directly.
+
+## Exp5 visual inspector and closed experiment
+
+start.sh accepts --player-gap-debug off|live|dlog|both (default off) and
+--player-gap-debug-target all|teammate:N|opponent:N (default all). They are quoted,
+player-only arguments. All11 observers produce data. dlog/both require --debug
+with debug_world enabled; live/both require debug-server connection or logging.
+start-debug.sh provides debug/connection and can add --debug-server-logging.
+All normal Release binaries support this runtime debug mode.
+
+src/player/models/player_gap_debug.cpp is in both build source lists. Drawing
+runs at handleActionEnd before librcsc clears overlays. Orange circle=raw WM,
+cyan square=used position, line=correction. dlog files are team-N.log under
+--log-dir; incoming/recorded DebugClient packets provide the live comparison.
+No truth marker/inference input is added. The complete commands and viewer
+steps are in server experiments/exp5/debug/README.md.
+
+This build requires the sibling cache-v2 librcsc correction. Metadata labels
+player_gap_integration=cache-v2; the old400 live games had duplicate derived
+player references and cannot cleanly establish gameplay effectiveness.
+Final report: server experiments/exp5/reports/final/README.md. Normal model
+default stays off. Corrected-cache preserve and zero now have 200-game batches;
+see the dated reports in server experiments/exp5/exp5-s1/reports. Half is a new
+count-policy trial, not a new model or a proven gameplay improvement.

@@ -99,3 +99,62 @@ applyTo: "src/player/**"
 - [coach-trainer](coach-trainer.instructions.md) — coach and trainer agents
 - [build-run-scripts](build-run-scripts.instructions.md) — build systems, start scripts, eval/ and ssil/
 - [../copilot-instructions.md](../copilot-instructions.md) — repository map
+
+## Exp5 controlled views
+
+Normal adaptive behavior remains unchanged. The optional fixed view policy
+is enforced by SamplePlayer::handleActionReady, after neck/view actions and
+communication, before librcsc composes predictions/commands. Applying it only
+in actionImpl is insufficient because neck actions can directly change the
+view afterward. Do not move this override to handleActionEnd, which occurs
+after command sending. Native synchronization/cadence rules still apply.
+
+## Exp5 current-position forecasting during visual gaps
+
+SamplePlayer owns/loading the model in src/player/models and installs an
+observation-only callback. The selected practical policy is a 128-unit GRU
+(32-cycle windows, zero hidden state per window) plus boosted-tree selector,
+strict score >0.8. The score is weighted routing evidence, not a calibrated
+80% correctness probability. Only current player position is output.
+
+Gates: protocol >=19, see_no_quantization=true, finite view, no hearing payloads,
+no_fade_all/no_fade_unum, PlayOn with stopped=0 and valid observer pose. Require
+a prior confirmed named sighting, age 1..30, and a valid identified raw track
+with positive pos count. Preserve fresh count-zero estimates. No runtime
+50-metre cut is imposed; that distance is a reporting/selection objective.
+Reset histories on setplay/stopped/gaps and impossible observer jumps.
+
+Raw WM inputs remain independent of overlays, including the zero-count policy.
+The encoder matches the training CSV four-decimal representation, float32
+conversion, masks and first-sighting masked movement values. Read side from the
+visual list: the localized record's side_ is not populated by localizePlayer.
+Fullstate is inaccessible to inference and is used only by the dataset logger.
+
+Existing seen/heard fallback paths in field_analyzer, strict/self pass,
+body_dribble2008 and librcsc player interception route through decisionPos.
+Other pos()/inertiaPoint() consumers already see the overlay. Preserve default
+age for the first live trial; zero intentionally changes age-based behavior and
+view/interception gates, but never pretends a real visual update took place.
+
+## Exp5 display and cache-v2 handoff
+
+PlayerGapDebug draws raw trackedPos versus used pos for every selected observer,
+at handleActionEnd while overlays still exist. It supports live DebugClient,
+WORLD dlog, both, or off, with an optional teammate/opponent target filter.
+It never accesses fullstate or modifies model/decision data. Live mode replaces
+planner drawings for a dedicated inspector and uses a bounded packet. Marker
+size is fixed and is not uncertainty. Rejected proposals are text only.
+
+The sibling cache-v2 fix clears derived vectors/lookups/kickability before
+rebuild and disables identity inference on overlay refresh. The old live400-game
+comparisons were affected by duplicate pointer containers. Do not conclude the
+intended predictor has no gameplay benefit from those old scores. The current
+corrected build passed short checks, not a new200-game performance trial.
+
+
+### Half decision age
+The player-gap count option also accepts half. On selected/applied forecasts it
+uses max(1, floor(trackedPosCount()/2)); e.g. 1→1, 2→1, 3→1, 4→2, 7→3.
+Preserve remains default. This does not modify seen/heard/raw ages, velocity,
+body, or future model features, and does not turn a prediction into a sighting.
+The same policy is logged as player_gap_pos_count=half.

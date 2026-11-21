@@ -32,6 +32,7 @@
 #include "communication.h"
 
 #include <rcsc/player/player_agent.h>
+#include "models/player_gap_debug.h"
 #include <vector>
 
 class SamplePlayer
@@ -39,6 +40,12 @@ class SamplePlayer
 private:
 
     Communication::Ptr M_communication;
+    std::string M_view_policy = "adaptive";
+    std::string M_player_gap = "off";
+    std::string M_player_gap_model_dir;
+    std::string M_player_gap_count = "preserve";
+    bool M_player_gap_features = false;
+    models::PlayerGapDebug M_player_gap_debug;
 
     FieldEvaluator::ConstPtr M_field_evaluator;
     ActionGenerator::ConstPtr M_action_generator;
@@ -69,6 +76,7 @@ protected:
 
     virtual
     void handleActionStart();
+    void handleActionReady() override;
     virtual
     void handleActionEnd();
 

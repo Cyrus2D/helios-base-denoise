@@ -55,6 +55,13 @@ fullstateopt=""
 denoise_log_dir=""
 denoise_game_id=""
 denoise_opt=""
+view_policy=adaptive
+player_gap=off
+player_gap_model_dir=""
+player_gap_pos_count=preserve
+player_gap_features=false
+player_gap_debug=off
+player_gap_debug_target=all
 
 usage()
 {
@@ -70,6 +77,7 @@ usage()
    echo "  -C, --without-coach          specifies not to run the coach"
    echo "  -f, --formation DIR          specifies the formation directory"
    echo "  --team-graphic FILE          specifies the team graphic xpm file"
+   echo "  --view-policy POLICY         adaptive, narrow (60), normal (120), wide (180)"
    echo "  --offline-logging            writes offline client log (default: off)"
    echo "  --offline-client-mode        starts as an offline client (default: off)"
    echo "  --debug                      writes debug log (default: off)"
@@ -88,6 +96,12 @@ usage()
    echo "                               (use together with --fullstate reference to log the ground truth)"
    echo "  --denoise-game-id ID         game id directory name (default: timestamp, shared by all players)"
    echo "  --no-denoise-landmarks       does not write the landmarks table"
+   echo "  --player-gap off|shadow|apply    Exp5 unseen-player forecasting"
+   echo "  --player-gap-model-dir DIR      exported model bundle"
+   echo "  --player-gap-pos-count preserve|zero|half  decision-only age"
+   echo "  --player-gap-features           log input parity diagnostics"
+   echo "  --player-gap-debug off|live|dlog|both  colored WM/used-position overlay"
+   echo "  --player-gap-debug-target TARGET     all, teammate:N or opponent:N"
    echo "  --no-denoise-raw             does not write the raw message stream table") 1>&2
 }
 
@@ -255,6 +269,14 @@ do
       shift 1
       ;;
 
+    --view-policy)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "--view-policy requires a value" >&2
+        exit 1
+      fi
+      view_policy=$2
+      shift 1
+      ;;
     --fullstate)
       if [ $# -lt 2 ]; then
         usage
@@ -299,6 +321,21 @@ do
       fi
       denoise_game_id="${2}"
       shift 1
+      ;;
+
+    --player-gap|--player-gap-model-dir|--player-gap-pos-count|--player-gap-debug|--player-gap-debug-target)
+      if [ $# -lt 2 ]; then echo "Missing value for $1" >&2; exit 1; fi
+      case "$1" in
+        --player-gap) player_gap="$2" ;;
+        --player-gap-model-dir) player_gap_model_dir="$2" ;;
+        --player-gap-pos-count) player_gap_pos_count="$2" ;;
+        --player-gap-debug) player_gap_debug="$2" ;;
+        --player-gap-debug-target) player_gap_debug_target="$2" ;;
+      esac
+      shift 1
+      ;;
+    --player-gap-features)
+      player_gap_features=true
       ;;
 
     --no-denoise-landmarks)
@@ -354,11 +391,30 @@ opt="${opt} --debug_server_port ${debug_server_port}"
 opt="${opt} ${offline_logging}"
 opt="${opt} ${debug_opt}"
 
+case "$view_policy" in
+  adaptive|narrow|normal|wide) ;;
+  *) echo "Invalid --view-policy" >&2; exit 1 ;;
+esac
+
+case "$player_gap" in off|shadow|apply) ;; *) echo "Invalid --player-gap" >&2; exit 1 ;; esac
+case "$player_gap_pos_count" in preserve|zero|half) ;; *) echo "Invalid --player-gap-pos-count" >&2; exit 1 ;; esac
+case "$player_gap_debug" in off|live|dlog|both) ;; *) echo "Invalid --player-gap-debug" >&2; exit 1 ;; esac
+case "$player_gap_debug_target" in
+  all) ;;
+  teammate:*|opponent:*)
+    case "${player_gap_debug_target#*:}" in 1|2|3|4|5|6|7|8|9|10|11) ;; *) echo "Invalid --player-gap-debug-target" >&2; exit 1 ;; esac ;;
+  *) echo "Invalid --player-gap-debug-target" >&2; exit 1 ;;
+esac
+if [ "$player_gap" != off ] && [ ! -r "$player_gap_model_dir/manifest.json" ]; then
+  echo "Missing player-gap model manifest: $player_gap_model_dir" >&2; exit 1
+fi
+
 ping -c 1 $host
 
 # denoise arguments are passed separately and quoted (paths/ids may contain spaces)
 launch_player()
 {
+  set -- "$@" --view-policy "$view_policy" --player-gap "$player_gap" --player-gap-model-dir "$player_gap_model_dir" --player-gap-pos-count "$player_gap_pos_count" --player-gap-features "$player_gap_features" --player-gap-debug "$player_gap_debug" --player-gap-debug-target "$player_gap_debug_target"
   if [ X"${denoise_log_dir}" != X'' ]; then
     $player ${opt} "$@" --denoise_log_dir "${denoise_log_dir}" --denoise_game_id "${denoise_game_id}" ${denoise_opt} &
   else

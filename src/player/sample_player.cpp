@@ -29,6 +29,7 @@
 #endif
 
 #include "sample_player.h"
+#include "models/player_gap_estimator.h"
 
 #include "strategy.h"
 #include "field_analyzer.h"
@@ -168,6 +169,14 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     result &= Strategy::instance().init( cmd_parser );
 
     rcsc::ParamMap my_params( "Additional options" );
+    my_params.add()( "view-policy", "", &M_view_policy, "adaptive, narrow (60), normal (120), wide (180)" );
+    my_params.add()
+        ( "player-gap", "", &M_player_gap, "off, shadow or apply" )
+        ( "player-gap-model-dir", "", &M_player_gap_model_dir, "Exp5 model bundle directory" )
+        ( "player-gap-pos-count", "", &M_player_gap_count, "preserve, zero or half (decision count only)" )
+        ( "player-gap-features", "", &M_player_gap_features, "log exact observation-only inputs for parity checks" )
+        ( "player-gap-debug", "", &M_player_gap_debug.mode, "off, live, dlog or both; comparison overlay for every observer" )
+        ( "player-gap-debug-target", "", &M_player_gap_debug.target, "all, teammate:N or opponent:N" );
 #if 0
     std::string param_file_path = "params";
     param_map.add()
@@ -193,6 +202,45 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     {
         return false;
     }
+
+    if ( M_view_policy != "adaptive" && M_view_policy != "narrow"
+         && M_view_policy != "normal" && M_view_policy != "wide" )
+    {
+        std::cerr << "Invalid --view-policy." << std::endl;
+        return false;
+    }
+    setRunMetadata("view_policy", M_view_policy);
+    if ( ( M_player_gap != "off" && M_player_gap != "shadow" && M_player_gap != "apply" )
+         || ( M_player_gap_count != "preserve" && M_player_gap_count != "zero" && M_player_gap_count != "half" ) )
+    { std::cerr << "Invalid player-gap mode or position-count policy.\n"; return false; }
+    if ( ! M_player_gap_debug.valid() )
+    { std::cerr << "Invalid player-gap debug mode/target.\n"; return false; }
+    if ( M_player_gap_debug.file() && ( ! config().debug() || ! config().debugWorld() ) )
+    { std::cerr << "Player-gap dlog overlay requires --debug and debug_world enabled.\n"; return false; }
+    if ( M_player_gap_debug.live() && ! config().debugServerConnect() && ! config().debugServerLogging() )
+    { std::cerr << "Player-gap live overlay requires debug server connection or logging.\n"; return false; }
+    setRunMetadata( "player_gap_integration", "cache-v2" );
+    setRunMetadata( "player_gap_debug", M_player_gap_debug.mode );
+    setRunMetadata( "player_gap_debug_target", M_player_gap_debug.target );
+    setRunMetadata( "player_gap", M_player_gap );
+    setRunMetadata( "player_gap_pos_count", M_player_gap_count );
+    if ( M_player_gap != "off" )
+    {
+        if ( config().useFullstate() ) { std::cerr << "Player-gap requires observation-only WM.\n"; return false; }
+        try
+        {
+            auto predictor = std::make_shared< models::PlayerGapEstimator >( M_player_gap_model_dir, M_player_gap_features );
+            setRunMetadata( "player_gap_bundle", predictor->bundleId() );
+            setPlayerPredictionFunction( [this,predictor]( const rcsc::WorldModel & wm ) {
+                return predictor->update( wm, visualSensor(), bodySensor() );
+            }, M_player_gap == "apply",
+               M_player_gap_count == "zero" ? rcsc::PlayerPredictionCountPolicy::Zero
+               : M_player_gap_count == "half" ? rcsc::PlayerPredictionCountPolicy::Half
+               : rcsc::PlayerPredictionCountPolicy::Preserve );
+        }
+        catch ( const std::exception & e ) { std::cerr << "Cannot load player-gap model: " << e.what() << '\n'; return false; }
+    }
+
 
     if ( ! Strategy::instance().read( config().configDir() ) )
     {
@@ -324,6 +372,18 @@ SamplePlayer::actionImpl()
 
  */
 void
+SamplePlayer::handleActionReady()
+{
+    // Neck actions can request view changes. Enforce fixed research views last.
+    if ( M_view_policy != "adaptive" )
+    {
+        const ViewWidth width(M_view_policy == "narrow" ? ViewWidth::NARROW
+                              : M_view_policy == "wide" ? ViewWidth::WIDE : ViewWidth::NORMAL);
+        doChangeView(width);
+    }
+}
+
+void
 SamplePlayer::handleActionStart()
 {
 
@@ -402,6 +462,8 @@ SamplePlayer::handleActionEnd()
                                          world().self().pos().y + 15.0 ) );
 #endif
     }
+
+    M_player_gap_debug.draw( *this, M_player_gap, M_player_gap_count );
 
     //
     // ball position & velocity

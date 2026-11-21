@@ -1,4 +1,9 @@
+find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+
 add_executable(sample_player
+  models/model_runtime.cpp
+  models/player_gap_estimator.cpp
+  models/player_gap_debug.cpp
   basic_actions/basic_actions.cpp
   basic_actions/bhv_before_kick_off.cpp
   basic_actions/bhv_emergency.cpp
@@ -131,3 +136,5 @@ set_target_properties(sample_player
   PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
   )
+
+target_link_libraries(sample_player PRIVATE Eigen3::Eigen)

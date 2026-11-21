@@ -4,12 +4,18 @@ AUTOMAKE_OPTIONS = subdir-objects
 
 noinst_PROGRAMS = sample_player
 
-sample_player_CPPFLAGS = -I$(top_srcdir)/src/player/planner -I$(top_srcdir)/src/player/setplay
+sample_player_CPPFLAGS = $(EIGEN3_CFLAGS) -I$(top_srcdir)/src/player/planner -I$(top_srcdir)/src/player/setplay
 sample_player_CXXFLAGS = -W -Wall
 sample_player_LDFLAGS =
 sample_player_LDADD =
 
 sample_player_SOURCES = \
+	models/model_runtime.cpp \
+	models/model_runtime.h \
+	models/player_gap_debug.cpp \
+	models/player_gap_debug.h \
+	models/player_gap_estimator.cpp \
+	models/player_gap_estimator.h \
 	basic_actions/basic_actions.cpp \
 	basic_actions/bhv_before_kick_off.cpp \
 	basic_actions/bhv_emergency.cpp \

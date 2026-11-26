@@ -29,6 +29,7 @@
 #endif
 
 #include "sample_player.h"
+#include "denoise/gaussian_player_model.h"
 
 #include "strategy.h"
 #include "field_analyzer.h"
@@ -79,7 +80,9 @@
 #include <rcsc/param/param_map.h>
 #include <rcsc/param/cmd_line_parser.h>
 
+#include <exception>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <cstdlib>
@@ -168,11 +171,9 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     result &= Strategy::instance().init( cmd_parser );
 
     rcsc::ParamMap my_params( "Additional options" );
-#if 0
-    std::string param_file_path = "params";
-    param_map.add()
-        ( "param-file", "", &param_file_path, "specified parameter file" );
-#endif
+    std::string gaussian_player_weights;
+    my_params.add()
+        ( "gaussian-player-model", "", &gaussian_player_weights, "Exp6 player GRU weights" );
 
     cmd_parser.parse( my_params );
 
@@ -192,6 +193,29 @@ SamplePlayer::initImpl( CmdLineParser & cmd_parser )
     if ( ! result )
     {
         return false;
+    }
+
+    if ( ! gaussian_player_weights.empty() )
+    {
+        if ( ! config().gaussianSee() || config().useFullstate() )
+        {
+            std::cerr << "--gaussian-player-model requires Gaussian see with sensory world state.\n";
+            return false;
+        }
+        try
+        {
+            auto model = std::make_shared<GaussianPlayerModel>( gaussian_player_weights );
+            M_worldmodel.setPlayerPositionCorrector(
+                [this, model]( const rcsc::WorldModel & wm )
+                {
+                    return model->update( wm, visualSensor(), gaussianRangeLocalization() );
+                } );
+        }
+        catch ( const std::exception & error )
+        {
+            std::cerr << error.what() << '\n';
+            return false;
+        }
     }
 
     if ( ! Strategy::instance().read( config().configDir() ) )

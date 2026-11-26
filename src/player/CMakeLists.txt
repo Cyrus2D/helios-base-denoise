@@ -1,4 +1,7 @@
+find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+
 add_executable(sample_player
+  denoise/gaussian_player_model.cpp
   basic_actions/basic_actions.cpp
   basic_actions/bhv_before_kick_off.cpp
   basic_actions/bhv_emergency.cpp
@@ -125,6 +128,7 @@ target_link_libraries(sample_player
     Boost::system
     ZLIB::ZLIB
   PRIVATE
+    Eigen3::Eigen
   )
 
 set_target_properties(sample_player

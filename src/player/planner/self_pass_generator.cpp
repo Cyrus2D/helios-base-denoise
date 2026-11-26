@@ -604,7 +604,7 @@ SelfPassGenerator::checkOpponent( const WorldModel & wm,
           ++o )
     {
         const Vector2D & opos = ( (*o)->seenPosCount() <= (*o)->posCount()
-                                  ? (*o)->seenPos()
+                                  ? (*o)->decisionPos( (*o)->seenPos() )
                                   : (*o)->pos() );
         const Vector2D ball_to_opp_rel = ( opos - ball_pos ).rotatedVector( -target_angle );
 

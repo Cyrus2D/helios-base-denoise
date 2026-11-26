@@ -4,12 +4,14 @@ AUTOMAKE_OPTIONS = subdir-objects
 
 noinst_PROGRAMS = sample_player
 
-sample_player_CPPFLAGS = -I$(top_srcdir)/src/player/planner -I$(top_srcdir)/src/player/setplay
+sample_player_CPPFLAGS = $(EIGEN3_CFLAGS) -I$(top_srcdir)/src/player/planner -I$(top_srcdir)/src/player/setplay
 sample_player_CXXFLAGS = -W -Wall
 sample_player_LDFLAGS =
 sample_player_LDADD =
 
 sample_player_SOURCES = \
+	denoise/gaussian_player_model.cpp \
+	denoise/gaussian_player_model.h \
 	basic_actions/basic_actions.cpp \
 	basic_actions/bhv_before_kick_off.cpp \
 	basic_actions/bhv_emergency.cpp \

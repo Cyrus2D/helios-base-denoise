@@ -4,7 +4,7 @@
 helios-base: sample RoboCup 2D team (player, coach, trainer) built on librcsc.
 - Entry points: `src/player/main_player.cpp`, `src/coach/main_coach.cpp`, `src/trainer/main_trainer.cpp`.
 - Per-cycle decisions: `SamplePlayer::actionImpl` -> Strategy/roles/behaviors/planner.
-- Has its own `basic_actions/`; does not use `rcsc/action`. Helios code never sends `(gaussian_see)`; librcsc sends it only if `gaussian_see : on` is set in `src/player.conf` (off by default).
+- Has its own `basic_actions/`; does not use `rcsc/action`. Librcsc sends `(gaussian_see)` when enabled by `start.sh --gaussian-see` or `gaussian_see : on` in the player config. Gaussian is off by default.
 - **Open the full file when:** you need build/run steps or the right scoped instruction.
 
 ## Project Overview

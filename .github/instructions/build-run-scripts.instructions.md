@@ -5,6 +5,7 @@ applyTo: "CMakeLists.txt,**/CMakeLists.txt,configure.ac,**/Makefile.am,src/*.sh*
 
 ## TL;DR
 helios-base builds with either CMake or autotools against an installed librcsc, producing `sample_player`, `sample_coach`, and `sample_trainer`; the start scripts launch them against a running rcssserver-16.
+- The Gaussian player GRU uses Eigen 3.3+ (Ubuntu: libeigen3-dev).
 - Build: `./bootstrap && ./configure && make` (verified in `README.md:23-28`), or CMake with `LIBRCSC_INSTALL_DIR` (`CMakeLists.txt:19`).
 - Find librcsc with `--with-librcsc=PREFIX` or the probed paths in `configure.ac:39-56`; CMake searches `LIBRCSC_INSTALL_DIR`.
 - Run: `src/start.sh` (players + coach), `src/keepaway.sh` (keepers + takers + trainer), `src/train.sh` (broken as shipped, see below).
@@ -47,6 +48,8 @@ helios-base builds with either CMake or autotools against an installed librcsc, 
 
 ## Integration Points
 ### `src/start.sh.in` (players + coach)
+- `--gaussian-see` passes `--gaussian_see true` to each player. It leaves the coach arguments and default player configuration alone.
+- `--gaussian-player-model FILE` enables Exp6 player-position corrections for that team. Use it with `--gaussian-see` and the Exp6 360° preset. `--fullstate reference` can record truth for evaluation.
 - Options (`usage`, `:55-83`; parsing `:85-287`): `-h/--host`, `-p/--port`, `-P/--coach-port`, `-t/--teamname` (default `HELIOS_base`), `-n/--number` (default 11), `-u/--unum`, `-C/--without-coach`, `-f/--formation DIR` (default `formations-dt`), `--team-graphic FILE`, `--offline-logging`, `--offline-client-mode`, `--debug`, `--debug_*`, `--debug-start-time`, `--debug-end-time`, `--debug-server-connect`, `--debug-server-host/port`, `--debug-server-logging`, `--log-dir`, `--debug-log-ext`, `--fullstate ignore|reference|override`, and the dataset-logger options `--denoise-log-dir DIR`, `--denoise-game-id ID` (default `<timestamp>_<team>`, shared by all players of one run), `--no-denoise-landmarks`, `--no-denoise-raw`. Use them with `--fullstate reference` so the ground truth is received. They are passed as `--denoise_log_dir/--denoise_game_id/--denoise_log_landmarks false/--denoise_log_raw false` to players only (`launch_player`, `:360-367`), not to the coach; output format: the librcsc `denoise-dataset` instruction.
 - Runs `ping -c 1 $host` first (`:357`).
 - Starts the goalie with `-g` (`launch_player -g`, `:374-381`), then players 2..N (`:386-400`), then `sample_coach` unless `-C` (`:406-424`).

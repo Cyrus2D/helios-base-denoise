@@ -297,7 +297,7 @@ FieldAnalyzer::predict_player_reach_cycle( const AbstractPlayerObject * player,
     const PlayerType * ptype = player->playerTypePtr();
 
     const Vector2D & first_player_pos = ( player->seenPosCount() <= player->posCount()
-                                          ? player->seenPos()
+                                          ? player->decisionPos( player->seenPos() )
                                           : player->pos() );
     const Vector2D & first_player_vel = ( player->seenVelCount() <= player->velCount()
                                           ? player->seenVel()

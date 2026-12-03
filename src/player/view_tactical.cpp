@@ -51,7 +51,7 @@ View_Tactical::execute( PlayerAgent * agent )
     dlog.addText( Logger::TEAM,
                   __FILE__": View_Tactical" );
 
-    if ( ServerParam::i().fullView() )
+    if ( ServerParam::i().legacyFullView() )
     {
         // the server always sends a 360 degree see every cycle
         return true;

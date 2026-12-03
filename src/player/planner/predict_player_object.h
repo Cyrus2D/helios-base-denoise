@@ -82,7 +82,7 @@ protected:
           M_pos = pl.pos();
           M_pos_count = pl.posCount();
 
-          M_seen_pos = pl.seenPos();
+          M_seen_pos = pl.decisionPos( pl.seenPos() );
           M_seen_pos_count = pl.seenPosCount();
 
           M_heard_pos = pl.heardPos();
@@ -91,7 +91,7 @@ protected:
           M_vel = pl.vel();
           M_vel_count = pl.velCount();
 
-          M_seen_vel = pl.seenVel();
+          M_seen_vel = pl.decisionVel( pl.seenVel() );
           M_seen_vel_count = pl.seenVelCount();
 
           M_body = pl.body();

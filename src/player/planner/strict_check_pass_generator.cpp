@@ -103,8 +103,8 @@ debug_paint_failed_pass( const int count,
 StrictCheckPassGenerator::Receiver::Receiver( const AbstractPlayerObject * p,
                                               const Vector2D & first_ball_pos )
     : player_( p ),
-      pos_( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ),
-      vel_( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ),
+      pos_( p->seenPosCount() <= p->posCount() ? p->decisionPos( p->seenPos() ) : p->pos() ),
+      vel_( p->seenVelCount() <= p->velCount() ? p->decisionVel( p->seenVel() ) : p->vel() ),
       inertia_pos_( p->playerTypePtr()->inertiaFinalPoint( pos_, vel_ ) ),
       speed_( vel_.r() ),
       penalty_distance_( FieldAnalyzer::estimate_virtual_dash_distance( p ) ),
@@ -120,8 +120,8 @@ StrictCheckPassGenerator::Receiver::Receiver( const AbstractPlayerObject * p,
  */
 StrictCheckPassGenerator::Opponent::Opponent( const AbstractPlayerObject * p )
     : player_( p ),
-      pos_( p->seenPosCount() <= p->posCount() ? p->seenPos() : p->pos() ),
-      vel_( p->seenVelCount() <= p->velCount() ? p->seenVel() : p->vel() ),
+      pos_( p->seenPosCount() <= p->posCount() ? p->decisionPos( p->seenPos() ) : p->pos() ),
+      vel_( p->seenVelCount() <= p->velCount() ? p->decisionVel( p->seenVel() ) : p->vel() ),
       speed_( vel_.r() ),
       bonus_distance_( FieldAnalyzer::estimate_virtual_dash_distance( p ) )
 {

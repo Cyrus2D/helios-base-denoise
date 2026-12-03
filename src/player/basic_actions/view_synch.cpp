@@ -49,7 +49,7 @@ using namespace rcsc;
 bool
 View_Synch::execute( PlayerAgent * agent )
 {
-    if ( ServerParam::i().fullView() )
+    if ( ServerParam::i().legacyFullView() )
     {
         // the server always sends a 360 degree see every cycle
         return true;

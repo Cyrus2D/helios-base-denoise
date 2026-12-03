@@ -51,6 +51,8 @@ coachdebug=""
 offline_logging=""
 offline_mode=""
 fullstateopt=""
+gaussian_opt=""
+experiment_audit_dir=""
 
 denoise_log_dir=""
 denoise_game_id=""
@@ -82,6 +84,8 @@ usage()
    echo "  --debug-server-logging       writes debug server log (default: off)"
    echo "  --log-dir DIRECTORY          specifies debug log directory (default: /tmp)"
    echo "  --debug-log-ext EXTENSION    specifies debug log file extension (default: .log)"
+   echo "  --gaussian-see               request Gaussian see when the server allows it"
+   echo "  --experiment-audit-dir DIR   write compact per-player experiment summaries"
    echo "  --fullstate FULLSTATE_TYPE   specifies fullstate model handling"
    echo "                               FULLSTATE_TYPE is one of [ignore|reference|override]."
    echo "  --denoise-log-dir DIRECTORY  enables the denoise dataset logger and sets the output root"
@@ -255,6 +259,19 @@ do
       shift 1
       ;;
 
+    --gaussian-see)
+      gaussian_opt="--gaussian_see true"
+      ;;
+
+    --experiment-audit-dir)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        usage
+        exit 1
+      fi
+      experiment_audit_dir="$2"
+      shift 1
+      ;;
+
     --fullstate)
       if [ $# -lt 2 ]; then
         usage
@@ -342,7 +359,7 @@ fi
 
 opt="--player-config ${player_conf} --config_dir ${config_dir}"
 opt="${opt} -h ${host} -p ${port} -t ${teamname}"
-opt="${opt} ${fullstateopt}"
+opt="${opt} ${fullstateopt} ${gaussian_opt}"
 if [ X"${denoise_log_dir}" != X'' ]; then
   # one game id must be shared by all the players of this script
   if [ X"${denoise_game_id}" = X'' ]; then
@@ -359,6 +376,9 @@ ping -c 1 $host
 # denoise arguments are passed separately and quoted (paths/ids may contain spaces)
 launch_player()
 {
+  if [ -n "$experiment_audit_dir" ]; then
+    set -- "$@" --experiment_audit_dir "$experiment_audit_dir"
+  fi
   if [ X"${denoise_log_dir}" != X'' ]; then
     $player ${opt} "$@" --denoise_log_dir "${denoise_log_dir}" --denoise_game_id "${denoise_game_id}" ${denoise_opt} &
   else

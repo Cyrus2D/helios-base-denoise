@@ -757,11 +757,11 @@ Body_Dribble2008::doKickTurnsDashes( PlayerAgent * agent,
             }
 
             const Vector2D & opos = ( o->seenPosCount() <= o->posCount()
-                                      ? o->seenPos()
+                                      ? o->decisionPos( o->seenPos() )
                                       : o->pos() );
             const int vel_count = std::min( o->seenVelCount(), o->velCount() );
             const Vector2D & ovel = ( o->seenVelCount() <= o->velCount()
-                                      ? o->seenVel()
+                                      ? o->decisionVel( o->seenVel() )
                                       : o->vel() );
 
             Vector2D opp_pos = ( o->velCount() <= 1
